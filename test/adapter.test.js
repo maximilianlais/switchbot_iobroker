@@ -36,8 +36,14 @@ test('polls supported devices and writes W and kWh for each channel', async () =
             { deviceId: 'GHI', deviceType: 'Plug Mini (US)' },
         ],
         status: async id => id === 'ABC'
-            ? { power: 125, usedElectricity: 30000 }
-            : { switch1Power: 5, switch1UsedElectricity: 60000, switch2Power: 0, switch2UsedElectricity: 0 },
+            ? { power: 125, usedElectricity: 30000, switchStatus: 1 }
+            : {
+                switch1Power: 5,
+                switch1UsedElectricity: 60000,
+                switch2Power: 0,
+                switch2UsedElectricity: 0,
+                switchStatus: 0,
+            },
     };
     await adapter.poll();
     assert.deepEqual(adapter.states['devices.ABC.power'], { value: 125, ack: true });
@@ -45,11 +51,41 @@ test('polls supported devices and writes W and kWh for each channel', async () =
     assert.deepEqual(adapter.states['devices.DEF.switch1.energyToday'], { value: 1, ack: true });
     assert.deepEqual(adapter.states['devices.DEF.switch2.power'], { value: 0, ack: true });
     assert.equal(adapter.objects['devices.ABC.energyToday'].common.unit, 'kWh');
-    assert.equal(adapter.objects['devices.GHI'], undefined);
+    assert.deepEqual(adapter.states['devices.GHI.switch'], { value: false, ack: true });
+    assert.equal(adapter.objects['devices.GHI.power'], undefined);
     assert.equal(adapter.states['info.connection'].value, true);
     assert.equal(adapter.scheduled.delay, 300000);
     adapter.onUnload(() => {});
     assert.equal(adapter.cleared, adapter.scheduled);
+});
+
+test('creates switch controls for plugs and sends unacknowledged changes to the API', async () => {
+    const adapter = createAdapter();
+    adapter.interval = 300000;
+    const commands = [];
+    adapter.client = {
+        devices: async () => [
+            { deviceId: 'ABC', deviceType: 'Plug Mini (EU)' },
+            { deviceId: 'DEF', deviceType: 'Plug Mini (US)' },
+        ],
+        status: async id => id === 'ABC'
+            ? { power: 12, usedElectricity: 600, switchStatus: 1 }
+            : { switchStatus: 0 },
+        command: async (id, command) => commands.push({ id, command }),
+    };
+    await adapter.poll();
+    assert.deepEqual(adapter.objects['devices.ABC.switch'].common, {
+        name: 'Switch', type: 'boolean', role: 'switch', read: true, write: true,
+    });
+    assert.deepEqual(adapter.states['devices.ABC.switch'], { value: true, ack: true });
+    assert.deepEqual(adapter.states['devices.DEF.switch'], { value: false, ack: true });
+    assert.equal(adapter.objects['devices.DEF.power'], undefined);
+
+    await adapter.onStateChange('devices.ABC.switch', { val: false, ack: false });
+    await adapter.onStateChange('devices.ABC.switch', { val: true, ack: true });
+    await adapter.onStateChange('devices.ABC.power', { val: false, ack: false });
+    assert.deepEqual(commands, [{ id: 'ABC', command: 'turnOff' }]);
+    assert.deepEqual(adapter.states['devices.ABC.switch'], { value: false, ack: true });
 });
 
 test('keeps old values on missing measurements and continues other devices', async () => {
@@ -61,7 +97,9 @@ test('keeps old values on missing measurements and continues other devices', asy
             { deviceId: 'ABC', deviceType: 'Plug Mini (EU)' },
             { deviceId: 'DEF', deviceType: 'Plug Mini (EU)' },
         ],
-        status: async id => id === 'ABC' ? { power: 10, usedElectricity: null } : { power: 2, usedElectricity: 1200 },
+        status: async id => id === 'ABC'
+            ? { power: 10, usedElectricity: null, switchStatus: 1 }
+            : { power: 2, usedElectricity: 1200, switchStatus: 0 },
     };
     await adapter.poll();
     assert.equal(adapter.states['devices.ABC.energyToday'].value, 4);

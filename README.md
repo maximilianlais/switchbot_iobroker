@@ -24,10 +24,11 @@ Die Messwerte findest du unter `switchbot-energy.<Instanz>.devices.<Geräte-ID>`
 | --- | --- |
 | `power` | Aktuelle Leistung in W |
 | `energyToday` | Energieverbrauch des aktuellen Tages in kWh |
+| `switch` | Plug ein-/ausschalten (`true` = ein, `false` = aus) |
 
 Beim **Relay Switch 2PM** gibt es die Messwerte für beide Kanäle unter `switch1` und `switch2`. `info.connection` ist nur dann wahr, wenn der Adapter die Geräteliste und alle unterstützten Geräte im letzten Abfragezyklus erfolgreich erreicht hat. Bei einem Fehler setzt der Adapter vorhandene Werte nicht auf null; sie können daher veraltet sein. Nicht mehr im Konto vorhandene Geräte werden nicht automatisch gelöscht.
 
-Unterstützt werden **Plug Mini (EU)**, **Plug Mini (IT)**, **Outdoor Plug (EU)**, **Relay Switch 1PM** und **Relay Switch 2PM**. Bei diesen Modellen gibt SwitchBot den Tagesverbrauch im API-Feld `usedElectricity` in Wattminuten an. Der Adapter rechnet den Wert für die Anzeige in kWh um, indem er ihn durch 60.000 teilt. Andere Modelle werden ignoriert. Die anders definierten Verbrauchsfelder der **Plug Mini (US/JP)** werden nicht als kWh ausgegeben.
+Schaltbare Datenpunkte werden für **Plug Mini (EU/IT/US/JP)** und **Outdoor Plug (EU)** angelegt und über die SwitchBot-Cloud-API gesteuert. Die US-/JP-Plugs liefern weiterhin keine Messwerte, da ihre Verbrauchsfelder anders definiert sind. Messwerte werden für **Plug Mini (EU)**, **Plug Mini (IT)**, **Outdoor Plug (EU)**, **Relay Switch 1PM** und **Relay Switch 2PM** unterstützt. Bei diesen Modellen gibt SwitchBot den Tagesverbrauch im API-Feld `usedElectricity` in Wattminuten an. Der Adapter rechnet den Wert für die Anzeige in kWh um, indem er ihn durch 60.000 teilt. Andere Modelle werden ignoriert.
 
 Die API stellt den Verbrauch des aktuellen Tages bereit, dokumentiert aber keinen Endpunkt für frühere Verbrauchswerte. Ein ioBroker-Verlaufsadapter kann die Werte ab seiner Installation aufzeichnen. Frühere Verbrauchsdaten lassen sich damit nicht nachträglich abrufen.
 

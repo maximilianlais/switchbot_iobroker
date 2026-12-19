@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
-const { SwitchBotClient, channelsForType } = require('../lib/switchbot');
+const { SwitchBotClient, channelsForType, isPlugType } = require('../lib/switchbot');
 
 test('signs the API request and discovers devices', async () => {
     let request;
@@ -34,6 +34,24 @@ test('encodes device IDs and rejects HTTP, API and malformed responses', async (
     await assert.rejects(client.status('ABC'), /Invalid SwitchBot device status/);
 });
 
+test('sends signed on/off commands to the device commands endpoint', async () => {
+    let request;
+    const client = new SwitchBotClient('token', 'secret', async (url, options) => {
+        request = { url, options };
+        return { ok: true, json: async () => ({ statusCode: 100, body: {} }) };
+    });
+    await client.command('ABC/DEF', 'turnOn');
+    assert.equal(request.url, 'https://api.switch-bot.com/v1.1/devices/ABC%2FDEF/commands');
+    assert.equal(request.options.method, 'POST');
+    assert.equal(request.options.headers['Content-Type'], 'application/json; charset=utf8');
+    assert.deepEqual(JSON.parse(request.options.body), {
+        command: 'turnOn',
+        parameter: 'default',
+        commandType: 'command',
+    });
+    await assert.rejects(client.command('ABC', 'toggle'), /Unsupported SwitchBot command/);
+});
+
 test('maps documented device types without treating US/JP minutes as energy', () => {
     assert.deepEqual(channelsForType('Plug Mini (EU)'), [{ id: '', power: 'power', energy: 'usedElectricity' }]);
     assert.deepEqual(channelsForType('Relay Switch 2PM'), [
@@ -42,4 +60,6 @@ test('maps documented device types without treating US/JP minutes as energy', ()
     ]);
     assert.deepEqual(channelsForType('Plug Mini (US)'), []);
     assert.deepEqual(channelsForType('Plug Mini (JP)'), []);
+    assert.equal(isPlugType('Plug Mini (US)'), true);
+    assert.equal(isPlugType('Relay Switch 1PM'), false);
 });
