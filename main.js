@@ -62,7 +62,7 @@ class SwitchBotEnergy extends utils.Adapter {
     }
 
     async updateDevice(device, channels, status) {
-        if (status.online === false) {
+        if (status.online === false || status.onlineStatus === 'offline') {
             throw new Error('device is offline');
         }
         const deviceId = `devices.${device.deviceId}`;

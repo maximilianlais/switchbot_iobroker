@@ -11,7 +11,7 @@ Der Adapter liest Leistung und Tagesverbrauch unterstützter SwitchBot-Geräte �
 Über die ioBroker-Konsole installieren:
 
 ```sh
-iobroker url https://github.com/maximilianlais/switchbot_iobroker
+iobroker url https://github.com/maximilianlais/switchbot_iobroker switchbot-energy
 ```
 
 In den Instanzeinstellungen Token, Secret und das Abfrageintervall eintragen. Das Intervall beträgt standardmäßig 300 Sekunden und kann zwischen 60 und 86400 Sekunden eingestellt werden. Token und Secret werden als geschützte, verschlüsselte Instanzkonfiguration gespeichert.

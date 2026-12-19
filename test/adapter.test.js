@@ -77,3 +77,15 @@ test('reports API failures and retries on the next interval', async () => {
     assert.equal(adapter.states['info.connection'].value, false);
     assert.equal(adapter.scheduled.delay, 60000);
 });
+
+test('does not publish measurements reported for an offline device', async () => {
+    const adapter = createAdapter();
+    adapter.interval = 60000;
+    adapter.client = {
+        devices: async () => [{ deviceId: 'ABC', deviceType: 'Outdoor Plug (EU)' }],
+        status: async () => ({ onlineStatus: 'offline', power: 12, usedElectricity: 60000 }),
+    };
+    await adapter.poll();
+    assert.equal(adapter.states['devices.ABC.power'], undefined);
+    assert.equal(adapter.states['info.connection'].value, false);
+});
