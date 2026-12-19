@@ -1,36 +1,36 @@
-# SwitchBot Energy für ioBroker
+# SwitchBot-Energieadapter für ioBroker
 
-Der Adapter liest Leistung und Tagesverbrauch unterstützter SwitchBot-Geräte über die offizielle Cloud-API aus. Die Geräte werden automatisch im SwitchBot-Konto gefunden.
+Der Adapter ruft Leistung und Tagesverbrauch unterstützter SwitchBot-Geräte regelmäßig über die offizielle Cloud-API ab. Die Geräte werden automatisch im SwitchBot-Konto erkannt.
 
-## Voraussetzungen und Installation
+## Voraussetzungen
 
-- Node.js ab 18, js-controller ab 5 und Admin ab 6.
+- Node.js ab Version 18, js-controller ab Version 5 und die ioBroker-Administrationsoberfläche ab Version 6.
 - Ein SwitchBot-Konto mit unterstützten Geräten und aktivierter Cloud-Verbindung.
-- Persönlicher API-Token und Secret aus der SwitchBot-App. In der App unter **Profil → Einstellungen → App-Version** wiederholt auf die Version tippen und anschließend unter **Entwickleroptionen** Token und Secret anzeigen. Siehe auch die [SwitchBot-Anleitung](https://github.com/OpenWonderLabs/SwitchBotAPI#open-token-and-secret-key).
+- Ein persönlicher API-Token und API-Schlüssel aus der SwitchBot-App. Tippe in der App unter **Profil → Einstellungen → App-Version** wiederholt auf die Versionsnummer. Anschließend kannst du unter **Entwickleroptionen** den Token und den Schlüssel anzeigen lassen. Siehe auch die [Anleitung von SwitchBot](https://github.com/OpenWonderLabs/SwitchBotAPI#open-token-and-secret-key).
 
-Über die ioBroker-Konsole installieren:
+## Installation
 
 ```sh
 iobroker url https://github.com/maximilianlais/switchbot_iobroker switchbot-energy
 ```
 
-In den Instanzeinstellungen Token, Secret und das Abfrageintervall eintragen. Das Intervall beträgt standardmäßig 300 Sekunden und kann zwischen 60 und 86400 Sekunden eingestellt werden. Token und Secret werden als geschützte, verschlüsselte Instanzkonfiguration gespeichert.
+Trage in den Instanzeinstellungen den Token, den API-Schlüssel und das Abfrageintervall ein. Standardmäßig fragt der Adapter alle 300 Sekunden ab; einstellbar sind 60 bis 86.400 Sekunden. Token und Schlüssel werden verschlüsselt und vor dem Zugriff anderer Adapter geschützt gespeichert.
 
 ## Datenpunkte
 
-Unter `switchbot-energy.<Instanz>.devices.<Geräte-ID>`:
+Die Messwerte findest du unter `switchbot-energy.<Instanz>.devices.<Geräte-ID>`:
 
 | Datenpunkt | Bedeutung |
 | --- | --- |
 | `power` | Aktuelle Leistung in W |
-| `energyToday` | Tagesverbrauch in kWh |
+| `energyToday` | Energieverbrauch des aktuellen Tages in kWh |
 
-Beim Relay Switch 2PM liegen die Datenpunkte jeweils unter `switch1` und `switch2`. `info.connection` ist nur dann wahr, wenn die Geräteliste und alle unterstützten Geräte im letzten Zyklus erfolgreich abgefragt wurden. Werte werden bei Fehlern nicht auf null gesetzt: Bereits vorhandene Werte können daher veraltet sein. Nicht mehr vorhandene Geräte werden nicht automatisch gelöscht.
+Beim **Relay Switch 2PM** gibt es die Messwerte für beide Kanäle unter `switch1` und `switch2`. `info.connection` ist nur dann wahr, wenn der Adapter die Geräteliste und alle unterstützten Geräte im letzten Abfragezyklus erfolgreich erreicht hat. Bei einem Fehler setzt der Adapter vorhandene Werte nicht auf null; sie können daher veraltet sein. Nicht mehr im Konto vorhandene Geräte werden nicht automatisch gelöscht.
 
-Unterstützt werden Plug Mini (EU), Plug Mini (IT), Outdoor Plug (EU), Relay Switch 1PM und Relay Switch 2PM. Für diese Geräte dokumentiert SwitchBot `usedElectricity` als Wattminuten; zur Umrechnung in kWh wird durch 60.000 geteilt. Andere Modelle werden ignoriert. Insbesondere werden die anders dokumentierten Felder der Plug Mini (US/JP) nicht als kWh interpretiert.
+Unterstützt werden **Plug Mini (EU)**, **Plug Mini (IT)**, **Outdoor Plug (EU)**, **Relay Switch 1PM** und **Relay Switch 2PM**. Bei diesen Modellen gibt SwitchBot den Tagesverbrauch im API-Feld `usedElectricity` in Wattminuten an. Der Adapter rechnet den Wert für die Anzeige in kWh um, indem er ihn durch 60.000 teilt. Andere Modelle werden ignoriert. Die anders definierten Verbrauchsfelder der **Plug Mini (US/JP)** werden nicht als kWh ausgegeben.
 
-Die API liefert den Tageswert, aber keinen dokumentierten Endpunkt für ältere Verbrauchsverläufe. Ein ioBroker-History-Adapter kann die ab Installation erfassten Werte aufzeichnen; frühere Werte lassen sich damit nicht nachträglich abrufen.
+Die API stellt den Verbrauch des aktuellen Tages bereit, dokumentiert aber keinen Endpunkt für frühere Verbrauchswerte. Ein ioBroker-Verlaufsadapter kann die Werte ab seiner Installation aufzeichnen. Frühere Verbrauchsdaten lassen sich damit nicht nachträglich abrufen.
 
-Pro Zyklus wird eine Anfrage für die Geräteliste und eine pro unterstütztem Gerät gesendet. SwitchBot dokumentiert ein Limit von 10.000 API-Anfragen pro Tag und Konto; weitere Anwendungen teilen sich dieses Limit. Bei vielen Geräten das Intervall entsprechend erhöhen.
+Pro Abfragezyklus sendet der Adapter eine Anfrage für die Geräteliste und je eine weitere für jedes unterstützte Gerät. SwitchBot begrenzt die Nutzung auf 10.000 API-Anfragen pro Tag und Konto; auch andere Anwendungen verwenden dieses gemeinsame Kontingent. Erhöhe bei vielen Geräten das Abfrageintervall, um das Limit einzuhalten.
 
-Details zu den Messwerten: [SwitchBot API – Plug Mini EU](https://github.com/OpenWonderLabs/SwitchBotAPI/blob/main/devices/plugs-switches/plug-mini-eu.md).
+Weitere Informationen zu den Messwerten findest du in der [SwitchBot-API-Dokumentation zum Plug Mini (EU)](https://github.com/OpenWonderLabs/SwitchBotAPI/blob/main/devices/plugs-switches/plug-mini-eu.md).
