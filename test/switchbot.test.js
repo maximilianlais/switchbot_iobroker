@@ -3,7 +3,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
-const { SwitchBotClient, channelsForType, isPlugType } = require('../lib/switchbot');
+const {
+    SwitchBotClient,
+    channelsForType,
+    isPlugType,
+    isRemoteType,
+    stateIdsForStatus,
+} = require('../lib/switchbot');
 
 test('signs the API request and discovers devices', async () => {
     let request;
@@ -62,4 +68,27 @@ test('maps documented device types without treating US/JP minutes as energy', ()
     assert.deepEqual(channelsForType('Plug Mini (JP)'), []);
     assert.equal(isPlugType('Plug Mini (US)'), true);
     assert.equal(isPlugType('Relay Switch 1PM'), false);
+});
+
+test('discovers generic status fields and excludes virtual remote devices', () => {
+    assert.deepEqual(
+        stateIdsForStatus({
+            temperature: 21.5,
+            humidity: 48,
+            battery: 90,
+            lockState: 'locked',
+            switchStatus: 1,
+            slidePosition: 50,
+        }),
+        ['temperature', 'humidity', 'battery', 'lock', 'switch', 'slidePosition'],
+    );
+    assert.equal(isRemoteType('Virtual infrared remote devices'), true);
+});
+
+test('normalizes string switch states', () => {
+    const { statusSwitchValue } = require('../lib/switchbot');
+    assert.equal(statusSwitchValue('powerStatus', 'on'), true);
+    assert.equal(statusSwitchValue('powerStatus', 'off'), false);
+    assert.equal(statusSwitchValue('switchStatus', '1'), true);
+    assert.equal(statusSwitchValue('switchStatus', '0'), false);
 });

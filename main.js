@@ -1,7 +1,17 @@
 'use strict';
 
 const utils = require('@iobroker/adapter-core');
-const { SwitchBotClient, channelsForType, isPlugType, stateIdsForType } = require('./lib/switchbot');
+const {
+    SwitchBotClient,
+    channelsForType,
+    isPlugType,
+    isRemoteType,
+    isSwitchType,
+    stateIdsForType,
+    stateIdsForStatus,
+    stateSpecForField,
+    statusSwitchValue,
+} = require('./lib/switchbot');
 
 class SwitchBotEnergy extends utils.Adapter {
     constructor(options = {}) {
@@ -29,14 +39,14 @@ class SwitchBotEnergy extends utils.Adapter {
             ? interval * 1000 : 300000;
         this.client = new SwitchBotClient(token, secret);
         this.commandDevices = new Set();
-        this.subscribeStates('devices.*.switch');
+        this.subscribeStates('devices.*');
         await this.poll();
     }
 
     async applyStateSettings() {
         this.disabledStates = new Set((Array.isArray(this.config.deviceStates) ? this.config.deviceStates : [])
             .filter(row => row && row.enabled === false && typeof row.id === 'string'
-                && /^devices\.[a-zA-Z0-9_-]+\.(?:switch|power|energyToday|switch[12]\.(?:power|energyToday))$/.test(row.id))
+                && /^devices\.[a-zA-Z0-9_-]+\.[a-zA-Z][a-zA-Z0-9_.]*$/.test(row.id))
             .map(row => row.id));
         for (const id of this.disabledStates) {
             try {
@@ -62,7 +72,15 @@ class SwitchBotEnergy extends utils.Adapter {
             const rows = [];
             for (const device of devices) {
                 if (typeof device.deviceId !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(device.deviceId)) continue;
-                const ids = stateIdsForType(device.deviceType);
+                if (isRemoteType(device.deviceType)) continue;
+                let ids = stateIdsForType(device.deviceType);
+                try {
+                    const status = await this.client.status(device.deviceId);
+                    ids = [...new Set([...ids, ...stateIdsForStatus(status)])];
+                } catch (error) {
+                    // Keep known measurement/control states when status discovery fails.
+                }
+                if (device.deviceType === 'Bot') ids.push('press');
                 if (!ids.length) {
                     rows.push({ name: device.deviceName || device.deviceId, deviceType: device.deviceType,
                         id: `devices.${device.deviceId}`, enabled: false, supported: false });
@@ -89,15 +107,15 @@ class SwitchBotEnergy extends utils.Adapter {
         try {
             const devices = await this.client.devices();
             this.commandDevices = new Set(devices
-                .filter(device => isPlugType(device.deviceType)
+                .filter(device => (isPlugType(device.deviceType) || isSwitchType(device.deviceType))
                     && typeof device.deviceId === 'string'
                     && /^[a-zA-Z0-9_-]+$/.test(device.deviceId))
                 .map(device => device.deviceId));
             for (const device of devices) {
                 if (this.stopping) return;
+                if (isRemoteType(device.deviceType)) continue;
                 const channels = channelsForType(device.deviceType);
-                const hasSwitch = isPlugType(device.deviceType);
-                if (!channels.length && !hasSwitch) continue;
+                const hasSwitch = isPlugType(device.deviceType) || isSwitchType(device.deviceType);
                 if (typeof device.deviceId !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(device.deviceId)) {
                     this.log.warn('Skipping a SwitchBot device with an invalid device ID.');
                     connected = false;
@@ -106,6 +124,17 @@ class SwitchBotEnergy extends utils.Adapter {
                 try {
                     const status = await this.client.status(device.deviceId);
                     if (this.stopping) return;
+                    if (status.switchStatus !== undefined || status.powerState !== undefined || status.powerStatus !== undefined) {
+                        this.commandDevices.add(device.deviceId);
+                    }
+                    if (status.lockState !== undefined
+                        || status.slidePosition !== undefined
+                        || status.position !== undefined
+                        || status.brightness !== undefined
+                        || status.colorTemperature !== undefined
+                        || device.deviceType === 'Bot') {
+                        this.commandDevices.add(device.deviceId);
+                    }
                     await this.updateDevice(device, channels, status, hasSwitch);
                 } catch (error) {
                     connected = false;
@@ -125,9 +154,6 @@ class SwitchBotEnergy extends utils.Adapter {
     }
 
     async updateDevice(device, channels, status, hasSwitch) {
-        if (status.online === false || status.onlineStatus === 'offline') {
-            throw new Error('device is offline');
-        }
         const deviceId = `devices.${device.deviceId}`;
         await this.setObjectNotExistsAsync('devices', {
             type: 'channel',
@@ -139,16 +165,36 @@ class SwitchBotEnergy extends utils.Adapter {
             common: { name: device.deviceName || device.deviceId },
             native: { deviceType: device.deviceType },
         });
+        if (status.online === false || status.onlineStatus === 'offline') {
+            await this.setObjectNotExistsAsync(`${deviceId}.online`, {
+                type: 'state',
+                common: { name: 'Online', type: 'boolean', role: 'indicator.connected', read: true, write: false },
+                native: {},
+            });
+            await this.setStateAsync(`${deviceId}.online`, false, true);
+            throw new Error('device is offline');
+        }
+        if (status.online !== undefined || status.onlineStatus !== undefined) {
+            await this.setObjectNotExistsAsync(`${deviceId}.online`, {
+                type: 'state',
+                common: { name: 'Online', type: 'boolean', role: 'indicator.connected', read: true, write: false },
+                native: {},
+            });
+            await this.setStateAsync(`${deviceId}.online`, true, true);
+        }
         let missingMeasurements = false;
         let missingSwitchStatus = false;
-        if (hasSwitch && !this.disabledStates.has(`${deviceId}.switch`)) {
+        const switchField = ['switchStatus', 'powerState', 'powerStatus']
+            .find(field => status[field] !== undefined);
+        if (hasSwitch && switchField && !this.disabledStates.has(`${deviceId}.switch`)) {
             await this.setObjectNotExistsAsync(`${deviceId}.switch`, {
                 type: 'state',
                 common: { name: 'Switch', type: 'boolean', role: 'switch', read: true, write: true },
                 native: {},
             });
-            if (status.switchStatus === 0 || status.switchStatus === 1) {
-                await this.setStateAsync(`${deviceId}.switch`, status.switchStatus === 1, true);
+            const switchValue = statusSwitchValue(switchField, status[switchField]);
+            if (typeof switchValue === 'boolean') {
+                await this.setStateAsync(`${deviceId}.switch`, switchValue, true);
             } else {
                 missingSwitchStatus = true;
             }
@@ -180,6 +226,49 @@ class SwitchBotEnergy extends utils.Adapter {
                 }
             }
         }
+        for (const field of stateIdsForStatus(status)) {
+            const channelPowerFields = new Set(channels.map(channel => channel.power));
+            const channelEnergyFields = new Set(channels.map(channel => channel.energy));
+            if (field === 'switch') continue;
+            if (field === 'power' && channelPowerFields.has('power')) continue;
+            if (field === 'usedElectricity' && channelEnergyFields.has('usedElectricity')) continue;
+            const sourceField = field === 'lock' ? 'lockState' : field;
+            const spec = stateSpecForField(field, status[sourceField]);
+            if (!spec || this.disabledStates.has(`${deviceId}.${spec.id}`)) continue;
+            await this.setObjectNotExistsAsync(`${deviceId}.${spec.id}`, {
+                type: 'state',
+                common: {
+                    name: spec.name,
+                    type: spec.type,
+                    role: spec.role,
+                    unit: spec.unit,
+                    read: true,
+                    write: spec.write,
+                },
+                native: {},
+            });
+            let value = status[sourceField];
+            if (field === 'lock') {
+                value = typeof value === 'string'
+                    ? ['locked', 'locking'].includes(value.toLowerCase())
+                    : typeof value === 'number' ? value === 1 : value;
+            }
+            if (spec.type === 'number' || spec.type === 'boolean') {
+                if (typeof value === 'number' || typeof value === 'boolean') {
+                    const output = field === 'usedElectricity' ? value / 60000 : value;
+                    await this.setStateAsync(`${deviceId}.${spec.id}`, output, true);
+                }
+            } else if (typeof value === 'string') {
+                await this.setStateAsync(`${deviceId}.${spec.id}`, value, true);
+            }
+        }
+        if (device.deviceType === 'Bot' && !this.disabledStates.has(`${deviceId}.press`)) {
+            await this.setObjectNotExistsAsync(`${deviceId}.press`, {
+                type: 'state',
+                common: { name: 'Press', type: 'boolean', role: 'button', read: false, write: true },
+                native: {},
+            });
+        }
         if (missingMeasurements) {
             throw new Error('device status does not contain all expected measurements');
         }
@@ -187,17 +276,55 @@ class SwitchBotEnergy extends utils.Adapter {
     }
 
     async onStateChange(id, state) {
-        if (!state || state.ack || typeof state.val !== 'boolean') return;
+        if (!state || state.ack) return;
         const prefix = `${this.namespace}.`;
         const relativeId = id.startsWith(prefix) ? id.slice(prefix.length) : id;
-        const match = /^devices\.([a-zA-Z0-9_-]+)\.switch$/.exec(relativeId);
-        if (!match || !this.commandDevices?.has(match[1])) return;
         if (this.disabledStates.has(relativeId)) return;
-        try {
-            await this.client.command(match[1], state.val ? 'turnOn' : 'turnOff');
-            await this.setStateAsync(relativeId, state.val, true);
-        } catch (error) {
-            this.log.warn(`Could not control device ${match[1]}: ${error.message}`);
+        const switchMatch = /^devices\.([a-zA-Z0-9_-]+)\.switch$/.exec(relativeId);
+        if (switchMatch && typeof state.val === 'boolean' && this.commandDevices?.has(switchMatch[1])) {
+            try {
+                await this.client.command(switchMatch[1], state.val ? 'turnOn' : 'turnOff');
+                await this.setStateAsync(relativeId, state.val, true);
+            } catch (error) {
+                this.log.warn(`Could not control device ${switchMatch[1]}: ${error.message}`);
+            }
+            return;
+        }
+        const lockMatch = /^devices\.([a-zA-Z0-9_-]+)\.lock$/.exec(relativeId);
+        if (lockMatch && typeof state.val === 'boolean' && this.commandDevices?.has(lockMatch[1])) {
+            try {
+                await this.client.command(lockMatch[1], state.val ? 'lock' : 'unlock');
+                await this.setStateAsync(relativeId, state.val, true);
+            } catch (error) {
+                this.log.warn(`Could not control device ${lockMatch[1]}: ${error.message}`);
+            }
+            return;
+        }
+        const pressMatch = /^devices\.([a-zA-Z0-9_-]+)\.press$/.exec(relativeId);
+        if (pressMatch && state.val === true && this.commandDevices?.has(pressMatch[1])) {
+            try {
+                await this.client.command(pressMatch[1], 'press');
+                await this.setStateAsync(relativeId, false, true);
+            } catch (error) {
+                this.log.warn(`Could not control device ${pressMatch[1]}: ${error.message}`);
+            }
+            return;
+        }
+        const positionMatch = /^devices\.([a-zA-Z0-9_-]+)\.(?:slidePosition|position|brightness|colorTemperature)$/.exec(relativeId);
+        if (positionMatch && typeof state.val === 'number' && this.commandDevices?.has(positionMatch[1])) {
+            const field = relativeId.slice(relativeId.lastIndexOf('.') + 1);
+            const commands = {
+                slidePosition: 'setPosition',
+                position: 'setPosition',
+                brightness: 'setBrightness',
+                colorTemperature: 'setColorTemperature',
+            };
+            try {
+                await this.client.command(positionMatch[1], commands[field], String(state.val));
+                await this.setStateAsync(relativeId, state.val, true);
+            } catch (error) {
+                this.log.warn(`Could not control device ${positionMatch[1]}: ${error.message}`);
+            }
         }
     }
 

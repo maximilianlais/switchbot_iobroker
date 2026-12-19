@@ -64,6 +64,58 @@ test('polls supported devices and writes W and kWh for each channel', async () =
     assert.equal(adapter.cleared, adapter.scheduled);
 });
 
+test('creates generic measurement states for other status-supported devices', async () => {
+    const adapter = createAdapter();
+    adapter.interval = 300000;
+    adapter.client = {
+        devices: async () => [
+            { deviceId: 'MET', deviceName: 'Meter', deviceType: 'Meter' },
+            { deviceId: 'CUR', deviceName: 'Curtain', deviceType: 'Curtain' },
+            { deviceId: 'BOT', deviceName: 'Bot', deviceType: 'Bot' },
+        ],
+        status: async id => id === 'MET'
+            ? { temperature: 21.5, humidity: 48, battery: 90 }
+            : id === 'CUR'
+                ? { slidePosition: 50, battery: 80 }
+                : { battery: 60 },
+    };
+    await adapter.poll();
+    assert.equal(adapter.states['devices.MET.temperature'].value, 21.5);
+    assert.equal(adapter.states['devices.MET.humidity'].value, 48);
+    assert.equal(adapter.states['devices.CUR.slidePosition'].value, 50);
+    assert.equal(adapter.objects['devices.CUR.slidePosition'].common.write, true);
+    assert.equal(adapter.objects['devices.BOT.press'].common.role, 'button');
+    assert.equal(adapter.states['info.connection'].value, true);
+});
+
+test('gates lock, Bot and position commands by discovered controllable states', async () => {
+    const adapter = createAdapter();
+    adapter.interval = 300000;
+    const commands = [];
+    adapter.client = {
+        devices: async () => [
+            { deviceId: 'LOCK', deviceType: 'Lock' },
+            { deviceId: 'CUR', deviceType: 'Curtain' },
+            { deviceId: 'BOT', deviceType: 'Bot' },
+        ],
+        status: async id => id === 'LOCK'
+            ? { lockState: 'locked' }
+            : id === 'CUR'
+                ? { slidePosition: 50 }
+                : { battery: 60 },
+        command: async (id, command, parameter = 'default') => commands.push({ id, command, parameter }),
+    };
+    await adapter.poll();
+    await adapter.onStateChange('switchbot-energy.0.devices.LOCK.lock', { val: false, ack: false });
+    await adapter.onStateChange('switchbot-energy.0.devices.CUR.slidePosition', { val: 75, ack: false });
+    await adapter.onStateChange('switchbot-energy.0.devices.BOT.press', { val: true, ack: false });
+    assert.deepEqual(commands, [
+        { id: 'LOCK', command: 'unlock', parameter: 'default' },
+        { id: 'CUR', command: 'setPosition', parameter: '75' },
+        { id: 'BOT', command: 'press', parameter: 'default' },
+    ]);
+});
+
 test('creates switch controls for plugs and sends unacknowledged changes to the API', async () => {
     const adapter = createAdapter();
     adapter.interval = 300000;
