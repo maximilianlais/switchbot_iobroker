@@ -10,11 +10,16 @@ class MockAdapter extends EventEmitter {
         super();
         this.objects = {};
         this.states = {};
+        this.namespace = 'switchbot-energy.0';
+        this.config = {};
         this.log = { warn() {}, error() {} };
     }
 
     async setObjectNotExistsAsync(id, object) { this.objects[id] = object; }
     async setStateAsync(id, value, ack) { this.states[id] = { value, ack }; }
+    async delStateAsync(id) { delete this.states[id]; }
+    async delObjectAsync(id) { delete this.objects[id]; }
+    sendTo(from, command, response, callback) { this.reply = { from, command, response, callback }; }
     setTimeout(callback, delay) { this.scheduled = { callback, delay }; return this.scheduled; }
     clearTimeout(timer) { this.cleared = timer; }
 }
@@ -81,11 +86,86 @@ test('creates switch controls for plugs and sends unacknowledged changes to the 
     assert.deepEqual(adapter.states['devices.DEF.switch'], { value: false, ack: true });
     assert.equal(adapter.objects['devices.DEF.power'], undefined);
 
-    await adapter.onStateChange('devices.ABC.switch', { val: false, ack: false });
+    await adapter.onStateChange('switchbot-energy.0.devices.ABC.switch', { val: false, ack: false });
     await adapter.onStateChange('devices.ABC.switch', { val: true, ack: true });
     await adapter.onStateChange('devices.ABC.power', { val: false, ack: false });
     assert.deepEqual(commands, [{ id: 'ABC', command: 'turnOff' }]);
     assert.deepEqual(adapter.states['devices.ABC.switch'], { value: false, ack: true });
+});
+
+test('discovers device states while preserving selections and unsupported devices', async () => {
+    const adapter = createAdapter();
+    adapter.client = { devices: async () => [
+        { deviceId: 'ABC', deviceName: 'Plug', deviceType: 'Plug Mini (EU)' },
+        { deviceId: 'DEF', deviceName: 'Relay', deviceType: 'Relay Switch 2PM' },
+        { deviceId: 'XYZ', deviceName: 'Meter', deviceType: 'Meter' },
+    ] };
+    const previous = [
+        { id: 'devices.ABC.switch', enabled: false },
+        { id: 'devices.OLD.power', enabled: false, name: 'Old', supported: true },
+    ];
+    await adapter.onMessage({ from: 'admin.0', command: 'listDeviceStates',
+        message: { deviceStates: previous }, callback: 1 });
+    const rows = adapter.reply.response.native.deviceStates;
+    assert.equal(rows.find(row => row.id === 'devices.ABC.switch').enabled, false);
+    assert.equal(rows.find(row => row.id === 'devices.ABC.power').enabled, true);
+    assert.equal(rows.find(row => row.id === 'devices.DEF.switch2.energyToday').enabled, true);
+    assert.equal(rows.find(row => row.id === 'devices.XYZ').supported, false);
+    assert.equal(rows.find(row => row.id === 'devices.OLD.power').enabled, false);
+});
+
+test('deletes disabled states and prevents updates or switch commands until re-enabled', async () => {
+    const adapter = createAdapter();
+    adapter.config.deviceStates = [
+        { id: 'devices.ABC.switch', enabled: false },
+        { id: 'devices.ABC.energyToday', enabled: false },
+        { id: 'devices.DEF.switch2.power', enabled: false },
+        { id: 'info.connection', enabled: false },
+    ];
+    for (const id of ['devices.ABC.switch', 'devices.ABC.energyToday', 'devices.DEF.switch2.power', 'info.connection']) {
+        adapter.objects[id] = {};
+        adapter.states[id] = { value: 1, ack: true };
+    }
+    await adapter.applyStateSettings();
+    assert.equal(adapter.objects['devices.ABC.switch'], undefined);
+    assert.equal(adapter.states['devices.ABC.switch'], undefined);
+    assert.equal(adapter.states['devices.DEF.switch2.power'], undefined);
+    assert.ok(adapter.objects['info.connection']);
+    adapter.interval = 300000;
+    let commands = 0;
+    adapter.client = {
+        devices: async () => [
+            { deviceId: 'ABC', deviceType: 'Plug Mini (EU)' },
+            { deviceId: 'DEF', deviceType: 'Relay Switch 2PM' },
+        ],
+        status: async id => id === 'ABC' ? { power: 12 } : {
+            switch1Power: 1, switch1UsedElectricity: 0, switch2UsedElectricity: 0,
+        },
+        command: async () => commands++,
+    };
+    await adapter.poll();
+    await adapter.onStateChange('switchbot-energy.0.devices.ABC.switch', { val: true, ack: false });
+    assert.equal(commands, 0);
+    assert.equal(adapter.states['devices.ABC.power'].value, 12);
+    assert.equal(adapter.states['devices.ABC.energyToday'], undefined);
+    assert.equal(adapter.objects['devices.DEF.switch2.power'], undefined);
+    assert.equal(adapter.states['info.connection'].value, true);
+
+    adapter.config.deviceStates = [];
+    await adapter.applyStateSettings();
+    adapter.client.status = async () => ({ power: 12, usedElectricity: 600, switchStatus: 0 });
+    adapter.client.devices = async () => [{ deviceId: 'ABC', deviceType: 'Plug Mini (EU)' }];
+    await adapter.poll();
+    assert.equal(adapter.states['devices.ABC.energyToday'].value, 0.01);
+    assert.equal(adapter.states['devices.ABC.switch'].value, false);
+});
+
+test('reports discovery failures without replacing settings', async () => {
+    const adapter = createAdapter();
+    adapter.client = { devices: async () => { throw new Error('unavailable'); } };
+    await adapter.onMessage({ from: 'admin.0', command: 'listDeviceStates', callback: 1 });
+    assert.match(adapter.reply.response.error, /unavailable/);
+    assert.equal(adapter.reply.response.native, undefined);
 });
 
 test('keeps old values on missing measurements and continues other devices', async () => {

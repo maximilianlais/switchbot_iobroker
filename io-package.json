@@ -17,6 +17,7 @@
     "type": "energy",
     "connectionType": "cloud",
     "dataSource": "poll",
+    "messagebox": true,
     "adminUI": { "config": "json" },
     "dependencies": [{ "js-controller": ">=5.0.0" }],
     "globalDependencies": [{ "admin": ">=6.0.0" }]
@@ -24,7 +25,8 @@
   "native": {
     "token": "",
     "secret": "",
-    "interval": 300
+    "interval": 300,
+    "deviceStates": []
   },
   "encryptedNative": ["token", "secret"],
   "protectedNative": ["token", "secret"],

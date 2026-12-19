@@ -1,20 +1,23 @@
 'use strict';
 
 const utils = require('@iobroker/adapter-core');
-const { SwitchBotClient, channelsForType, isPlugType } = require('./lib/switchbot');
+const { SwitchBotClient, channelsForType, isPlugType, stateIdsForType } = require('./lib/switchbot');
 
 class SwitchBotEnergy extends utils.Adapter {
     constructor(options = {}) {
         super({ ...options, name: 'switchbot-energy' });
         this.stopping = false;
         this.timer = undefined;
+        this.disabledStates = new Set();
         this.on('ready', this.onReady.bind(this));
         this.on('unload', this.onUnload.bind(this));
         this.on('stateChange', this.onStateChange.bind(this));
+        this.on('message', this.onMessage.bind(this));
     }
 
     async onReady() {
         await this.setStateAsync('info.connection', false, true);
+        await this.applyStateSettings();
         const token = String(this.config.token || '').trim();
         const secret = String(this.config.secret || '').trim();
         if (!token || !secret) {
@@ -28,6 +31,57 @@ class SwitchBotEnergy extends utils.Adapter {
         this.commandDevices = new Set();
         this.subscribeStates('devices.*.switch');
         await this.poll();
+    }
+
+    async applyStateSettings() {
+        this.disabledStates = new Set((Array.isArray(this.config.deviceStates) ? this.config.deviceStates : [])
+            .filter(row => row && row.enabled === false && typeof row.id === 'string'
+                && /^devices\.[a-zA-Z0-9_-]+\.(?:switch|power|energyToday|switch[12]\.(?:power|energyToday))$/.test(row.id))
+            .map(row => row.id));
+        for (const id of this.disabledStates) {
+            try {
+                await this.delStateAsync(id);
+                await this.delObjectAsync(id);
+            } catch (error) {
+                this.log.error(`Could not delete disabled state ${id}: ${error.message}`);
+            }
+        }
+    }
+
+    async onMessage(message) {
+        if (!message || message.command !== 'listDeviceStates' || !message.callback) return;
+        if (!this.client) {
+            this.sendTo(message.from, message.command, { error: 'Adapter is not configured' }, message.callback);
+            return;
+        }
+        try {
+            const devices = await this.client.devices();
+            const previous = Array.isArray(message.message?.deviceStates) ? message.message.deviceStates : [];
+            const settings = new Map(previous.filter(row => row && typeof row.id === 'string')
+                .map(row => [row.id, row.enabled !== false]));
+            const rows = [];
+            for (const device of devices) {
+                if (typeof device.deviceId !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(device.deviceId)) continue;
+                const ids = stateIdsForType(device.deviceType);
+                if (!ids.length) {
+                    rows.push({ name: device.deviceName || device.deviceId, deviceType: device.deviceType,
+                        id: `devices.${device.deviceId}`, enabled: false, supported: false });
+                    continue;
+                }
+                for (const suffix of ids) {
+                    const id = `devices.${device.deviceId}.${suffix}`;
+                    rows.push({ name: device.deviceName || device.deviceId, deviceType: device.deviceType, id,
+                        enabled: settings.get(id) !== false, supported: true });
+                }
+            }
+            const current = new Set(rows.map(row => row.id));
+            for (const row of previous) {
+                if (row && typeof row.id === 'string' && !current.has(row.id)) rows.push(row);
+            }
+            this.sendTo(message.from, message.command, { native: { deviceStates: rows } }, message.callback);
+        } catch (error) {
+            this.sendTo(message.from, message.command, { error: `Could not load devices: ${error.message}` }, message.callback);
+        }
     }
 
     async poll() {
@@ -87,7 +141,7 @@ class SwitchBotEnergy extends utils.Adapter {
         });
         let missingMeasurements = false;
         let missingSwitchStatus = false;
-        if (hasSwitch) {
+        if (hasSwitch && !this.disabledStates.has(`${deviceId}.switch`)) {
             await this.setObjectNotExistsAsync(`${deviceId}.switch`, {
                 type: 'state',
                 common: { name: 'Switch', type: 'boolean', role: 'switch', read: true, write: true },
@@ -112,6 +166,7 @@ class SwitchBotEnergy extends utils.Adapter {
                 ['power', channel.power, 'W', 'value.power', 1],
                 ['energyToday', channel.energy, 'kWh', 'value.power.consumption', 60000],
             ]) {
+                if (this.disabledStates.has(`${prefix}.${id}`)) continue;
                 await this.setObjectNotExistsAsync(`${prefix}.${id}`, {
                     type: 'state',
                     common: { name: id === 'power' ? 'Power' : 'Energy today', type: 'number', role, unit, read: true, write: false },
@@ -133,11 +188,14 @@ class SwitchBotEnergy extends utils.Adapter {
 
     async onStateChange(id, state) {
         if (!state || state.ack || typeof state.val !== 'boolean') return;
-        const match = /^devices\.([a-zA-Z0-9_-]+)\.switch$/.exec(id);
+        const prefix = `${this.namespace}.`;
+        const relativeId = id.startsWith(prefix) ? id.slice(prefix.length) : id;
+        const match = /^devices\.([a-zA-Z0-9_-]+)\.switch$/.exec(relativeId);
         if (!match || !this.commandDevices?.has(match[1])) return;
+        if (this.disabledStates.has(relativeId)) return;
         try {
             await this.client.command(match[1], state.val ? 'turnOn' : 'turnOff');
-            await this.setStateAsync(id, state.val, true);
+            await this.setStateAsync(relativeId, state.val, true);
         } catch (error) {
             this.log.warn(`Could not control device ${match[1]}: ${error.message}`);
         }

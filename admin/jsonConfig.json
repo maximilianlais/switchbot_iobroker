@@ -1,23 +1,61 @@
 {
-  "type": "panel",
+  "type": "tabs",
   "i18n": false,
   "items": {
-    "token": {
-      "type": "password",
-      "label": "SwitchBot API Token",
-      "xs": 12
+    "settings": {
+      "type": "panel",
+      "label": "Einstellungen / Settings",
+      "items": {
+        "token": {
+          "type": "password",
+          "label": "SwitchBot API Token",
+          "xs": 12
+        },
+        "secret": {
+          "type": "password",
+          "label": "SwitchBot API Secret",
+          "xs": 12
+        },
+        "interval": {
+          "type": "number",
+          "label": "Abfrageintervall / polling interval (seconds)",
+          "min": 60,
+          "max": 86400,
+          "xs": 12
+        }
+      }
     },
-    "secret": {
-      "type": "password",
-      "label": "SwitchBot API Secret",
-      "xs": 12
-    },
-    "interval": {
-      "type": "number",
-      "label": "Abfrageintervall / polling interval (seconds)",
-      "min": 60,
-      "max": 86400,
-      "xs": 12
+    "devices": {
+      "type": "panel",
+      "label": "Geräte / Devices",
+      "items": {
+        "_info": {
+          "type": "staticText",
+          "text": "Geräte laden, Datenpunkte auswählen und speichern. Deaktivierte Datenpunkte und ihre Werte werden gelöscht. / Load devices, select states and save. Disabled states and their values are deleted.",
+          "xs": 12
+        },
+        "_refreshDevices": {
+          "type": "sendTo",
+          "label": "Geräte laden / Load devices",
+          "command": "listDeviceStates",
+          "jsonData": "{\"deviceStates\":${JSON.stringify(data.deviceStates || [])}}",
+          "useNative": true,
+          "showProcess": true,
+          "xs": 12
+        },
+        "deviceStates": {
+          "type": "table",
+          "label": "Geräte und Datenpunkte / Devices and states",
+          "noDelete": true,
+          "items": [
+            { "type": "text", "attr": "name", "title": "Gerät / Device", "readOnly": true },
+            { "type": "text", "attr": "deviceType", "title": "Typ / Type", "readOnly": true },
+            { "type": "text", "attr": "id", "title": "Datenpunkt / State", "readOnly": true },
+            { "type": "checkbox", "attr": "enabled", "title": "Aktiv / Enabled", "disabled": "!data.supported" }
+          ],
+          "xs": 12
+        }
+      }
     }
   }
 }
