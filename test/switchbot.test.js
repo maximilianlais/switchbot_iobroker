@@ -1,0 +1,45 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const { SwitchBotClient, channelsForType } = require('../lib/switchbot');
+
+test('signs the API request and discovers devices', async () => {
+    let request;
+    const client = new SwitchBotClient('token', 'secret', async (url, options) => {
+        request = { url, options };
+        return { ok: true, json: async () => ({ statusCode: 100, body: { deviceList: [{ deviceId: 'ABC' }] } }) };
+    });
+    assert.deepEqual(await client.devices(), [{ deviceId: 'ABC' }]);
+    assert.equal(request.url, 'https://api.switch-bot.com/v1.1/devices');
+    assert.equal(request.options.redirect, 'error');
+    const headers = request.options.headers;
+    assert.equal(headers.Authorization, 'token');
+    assert.equal(headers.sign, crypto.createHmac('sha256', 'secret')
+        .update('token' + headers.t + headers.nonce).digest('base64'));
+});
+
+test('encodes device IDs and rejects HTTP, API and malformed responses', async () => {
+    const client = new SwitchBotClient('token', 'secret', async url => {
+        assert.equal(url, 'https://api.switch-bot.com/v1.1/devices/a%2Fb/status');
+        return { ok: false, status: 401 };
+    });
+    await assert.rejects(client.status('a/b'), /HTTP 401/);
+    client.fetch = async () => ({ ok: true, json: async () => ({ statusCode: 190 }) });
+    await assert.rejects(client.devices(), /API status 190/);
+    client.fetch = async () => ({ ok: true, json: async () => ({ statusCode: 100, body: {} }) });
+    await assert.rejects(client.devices(), /Invalid SwitchBot device list/);
+    client.fetch = async () => ({ ok: true, json: async () => ({ statusCode: 100, body: null }) });
+    await assert.rejects(client.status('ABC'), /Invalid SwitchBot device status/);
+});
+
+test('maps documented device types without treating US/JP minutes as energy', () => {
+    assert.deepEqual(channelsForType('Plug Mini (EU)'), [{ id: '', power: 'power', energy: 'usedElectricity' }]);
+    assert.deepEqual(channelsForType('Relay Switch 2PM'), [
+        { id: 'switch1', power: 'switch1Power', energy: 'switch1UsedElectricity' },
+        { id: 'switch2', power: 'switch2Power', energy: 'switch2UsedElectricity' },
+    ]);
+    assert.deepEqual(channelsForType('Plug Mini (US)'), []);
+    assert.deepEqual(channelsForType('Plug Mini (JP)'), []);
+});

@@ -1,0 +1,22 @@
+{
+  "type": "panel",
+  "items": {
+    "token": {
+      "type": "password",
+      "label": "SwitchBot API Token",
+      "xs": 12
+    },
+    "secret": {
+      "type": "password",
+      "label": "SwitchBot API Secret",
+      "xs": 12
+    },
+    "interval": {
+      "type": "number",
+      "label": "Abfrageintervall / polling interval (seconds)",
+      "min": 60,
+      "max": 86400,
+      "xs": 12
+    }
+  }
+}

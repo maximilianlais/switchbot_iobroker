@@ -1,0 +1,47 @@
+{
+  "common": {
+    "name": "switchbot-energy",
+    "version": "0.1.0",
+    "titleLang": {
+      "en": "SwitchBot Energy",
+      "de": "SwitchBot Energie"
+    },
+    "desc": {
+      "en": "Read power and daily energy from supported SwitchBot devices",
+      "de": "Leistung und Tagesverbrauch unterstützter SwitchBot-Geräte auslesen"
+    },
+    "authors": ["maximilianlais"],
+    "license": "MIT",
+    "platform": "Javascript/Node.js",
+    "mode": "daemon",
+    "type": "energy",
+    "connectionType": "cloud",
+    "dataSource": "poll",
+    "adminUI": { "config": "json" },
+    "dependencies": [{ "js-controller": ">=5.0.0" }],
+    "globalDependencies": [{ "admin": ">=6.0.0" }]
+  },
+  "native": {
+    "token": "",
+    "secret": "",
+    "interval": 300
+  },
+  "encryptedNative": ["token", "secret"],
+  "protectedNative": ["token", "secret"],
+  "objects": [],
+  "instanceObjects": [
+    {
+      "_id": "info.connection",
+      "type": "state",
+      "common": {
+        "name": "Connected to SwitchBot",
+        "type": "boolean",
+        "role": "indicator.connected",
+        "read": true,
+        "write": false,
+        "def": false
+      },
+      "native": {}
+    }
+  ]
+}
