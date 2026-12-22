@@ -1,7 +1,7 @@
 {
   "common": {
     "name": "switchbot-energy",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "titleLang": {
       "en": "SwitchBot Energy",
       "de": "SwitchBot Energie"
