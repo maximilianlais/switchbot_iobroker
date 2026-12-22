@@ -11,7 +11,7 @@ Der Adapter ruft Leistung und Tagesverbrauch unterstützter SwitchBot-Geräte re
 ## Installation
 
 ```sh
-iobroker url https://github.com/maximilianlais/ioBroker.switchbot-energy
+iobroker url https://github.com/maximilianlais/ioBroker.switchbot
 ```
 
 Trage in den Instanzeinstellungen den Token, den API-Schlüssel und das Abfrageintervall ein. Standardmäßig fragt der Adapter alle 300 Sekunden ab; einstellbar sind 60 bis 86.400 Sekunden. Token und Schlüssel werden verschlüsselt und vor dem Zugriff anderer Adapter geschützt gespeichert.
@@ -20,7 +20,7 @@ Auf der zweiten Einstellungsseite **Geräte / Devices** zeigt **Geräte laden** 
 
 ## Datenpunkte
 
-Die Messwerte findest du unter `switchbot-energy.<Instanz>.devices.<Geräte-ID>`:
+Die Messwerte findest du unter `switchbot.<Instanz>.devices.<Geräte-ID>`:
 
 | Datenpunkt | Bedeutung |
 | --- | --- |

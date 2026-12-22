@@ -1,10 +1,10 @@
 {
   "common": {
-    "name": "switchbot-energy",
-    "version": "0.1.1",
+    "name": "switchbot",
+    "version": "0.2.0",
     "titleLang": {
-      "en": "SwitchBot Energy",
-      "de": "SwitchBot Energie"
+      "en": "SwitchBot",
+      "de": "SwitchBot"
     },
     "desc": {
       "en": "Read power and daily energy from supported SwitchBot devices",
@@ -14,7 +14,7 @@
     "license": "MIT",
     "platform": "Javascript/Node.js",
     "mode": "daemon",
-    "type": "energy",
+    "type": "iot-systems",
     "connectionType": "cloud",
     "dataSource": "poll",
     "messagebox": true,

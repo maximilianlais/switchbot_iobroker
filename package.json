@@ -1,14 +1,14 @@
 {
-  "name": "iobroker.switchbot-energy",
-  "version": "0.1.1",
-  "description": "SwitchBot cloud power and energy measurements for ioBroker",
+  "name": "iobroker.switchbot",
+  "version": "0.2.0",
+  "description": "SwitchBot cloud controller for ioBroker",
   "main": "main.js",
   "scripts": {
     "test": "node --test"
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/maximilianlais/ioBroker.switchbot-energy.git"
+    "url": "https://github.com/maximilianlais/ioBroker.switchbot.git"
   },
   "keywords": [],
   "author": "",

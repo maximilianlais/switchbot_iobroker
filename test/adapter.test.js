@@ -10,7 +10,7 @@ class MockAdapter extends EventEmitter {
         super();
         this.objects = {};
         this.states = {};
-        this.namespace = 'switchbot-energy.0';
+        this.namespace = 'switchbot.0';
         this.config = {};
         this.log = { warn() {}, error() {} };
     }
@@ -106,9 +106,9 @@ test('gates lock, Bot and position commands by discovered controllable states', 
         command: async (id, command, parameter = 'default') => commands.push({ id, command, parameter }),
     };
     await adapter.poll();
-    await adapter.onStateChange('switchbot-energy.0.devices.LOCK.lock', { val: false, ack: false });
-    await adapter.onStateChange('switchbot-energy.0.devices.CUR.slidePosition', { val: 75, ack: false });
-    await adapter.onStateChange('switchbot-energy.0.devices.BOT.press', { val: true, ack: false });
+    await adapter.onStateChange('switchbot.0.devices.LOCK.lock', { val: false, ack: false });
+    await adapter.onStateChange('switchbot.0.devices.CUR.slidePosition', { val: 75, ack: false });
+    await adapter.onStateChange('switchbot.0.devices.BOT.press', { val: true, ack: false });
     assert.deepEqual(commands, [
         { id: 'LOCK', command: 'unlock', parameter: 'default' },
         { id: 'CUR', command: 'setPosition', parameter: '75' },
@@ -138,7 +138,7 @@ test('creates switch controls for plugs and sends unacknowledged changes to the 
     assert.deepEqual(adapter.states['devices.DEF.switch'], { value: false, ack: true });
     assert.equal(adapter.objects['devices.DEF.power'], undefined);
 
-    await adapter.onStateChange('switchbot-energy.0.devices.ABC.switch', { val: false, ack: false });
+    await adapter.onStateChange('switchbot.0.devices.ABC.switch', { val: false, ack: false });
     await adapter.onStateChange('devices.ABC.switch', { val: true, ack: true });
     await adapter.onStateChange('devices.ABC.power', { val: false, ack: false });
     assert.deepEqual(commands, [{ id: 'ABC', command: 'turnOff' }]);
@@ -196,7 +196,7 @@ test('deletes disabled states and prevents updates or switch commands until re-e
         command: async () => commands++,
     };
     await adapter.poll();
-    await adapter.onStateChange('switchbot-energy.0.devices.ABC.switch', { val: true, ack: false });
+    await adapter.onStateChange('switchbot.0.devices.ABC.switch', { val: true, ack: false });
     assert.equal(commands, 0);
     assert.equal(adapter.states['devices.ABC.power'].value, 12);
     assert.equal(adapter.states['devices.ABC.energyToday'], undefined);

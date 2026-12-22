@@ -13,9 +13,9 @@ const {
     statusSwitchValue,
 } = require('./lib/switchbot');
 
-class SwitchBotEnergy extends utils.Adapter {
+class SwitchBot extends utils.Adapter {
     constructor(options = {}) {
-        super({ ...options, name: 'switchbot-energy' });
+        super({ ...options, name: 'switchbot' });
         this.stopping = false;
         this.timer = undefined;
         this.disabledStates = new Set();
@@ -336,7 +336,7 @@ class SwitchBotEnergy extends utils.Adapter {
 }
 
 if (require.main !== module) {
-    module.exports = options => new SwitchBotEnergy(options);
+    module.exports = options => new SwitchBot(options);
 } else {
-    new SwitchBotEnergy();
+    new SwitchBot();
 }
